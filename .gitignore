@@ -6,3 +6,5 @@ __pycache__/
 *.db-*
 runs/
 .env
+data/
+data-*/

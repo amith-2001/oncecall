@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = ["mcp>=2.4.1,<3", "pydantic>=2.14"]
+dependencies = ["mcp>=2.4.1,<3", "pydantic>=2.14", "starlette>=1.0", "uvicorn>=0.50", "websockets>=15"]
 
 [project.optional-dependencies]
 openai = ["openai>=3.76"]
@@ -21,6 +21,9 @@ oncecall = "oncecall.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"oncecall.voice" = ["*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

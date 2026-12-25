@@ -218,8 +218,8 @@ class Conversation:
         if topic == "done_so_far":
             done = self.store.recent(self.customer_id, self.orch.now() - 24 * 3600)
             return voice.outcome(done) if done else voice.NOTHING_YET
-        if topic == "abilities":
-            return voice.ABILITIES
+        if topic in ("abilities", "delivery"):
+            return voice.ABILITIES if topic == "abilities" else voice.DELIVERY
         answer = voice.NO_PERSON if topic == "person" else voice.CANT_HELP
         return answer if self.waiting else f"{answer} {voice.ABILITIES}"
 
