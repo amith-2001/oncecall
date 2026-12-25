@@ -1,6 +1,7 @@
 """One part on its own, the way it runs in a container."""
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -9,16 +10,18 @@ import urllib.request
 
 import pytest
 
-from oncecall.procs import answers, free_port
+from oncecall.procs import answers, free_port, python_command
 
 
 @pytest.fixture
 def bank(tmp_path):
     port, running = free_port(), []
+    python, env = python_command()  # so that killing it kills the bank itself, on Windows too
 
     def start(*extra):
-        p = subprocess.Popen([sys.executable, "-m", "oncecall.part", "--data", str(tmp_path), "bank",
-                              "--port", str(port), "--db", str(tmp_path / "bank.db"), *extra])
+        p = subprocess.Popen([python, "-m", "oncecall.part", "--data", str(tmp_path), "bank",
+                              "--port", str(port), "--db", str(tmp_path / "bank.db"), *extra],
+                             env={**os.environ, **env})
         running.append(p)
         end = time.monotonic() + 30
         while not answers(port):
