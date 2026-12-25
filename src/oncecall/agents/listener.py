@@ -11,7 +11,7 @@ class Heard(BaseModel):
     model_config = ConfigDict(extra="forbid")
     intent: Literal["act", "yes", "no", "question", "goodbye", "unclear"]
     actions: list[Action]
-    topic: Literal["cards", "done_so_far", "abilities", "person", "other"]
+    topic: Literal["cards", "done_so_far", "abilities", "delivery", "person", "other"]
 
     @field_validator("actions")
     @classmethod

@@ -83,6 +83,7 @@ TROUBLE = ("Sorry, I'm having trouble on my side. Nothing has been done about wh
 ABILITIES = "I can cancel a card, send a new one, or tell you which cards you have."
 NO_PERSON = "I can't put you through to a person."
 CANT_HELP = "I don't have an answer for that."
+DELIVERY = "I don't have a delivery date for new cards."
 NOTHING_YET = "I haven't done anything for you in the last day."
 
 

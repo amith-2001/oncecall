@@ -7,7 +7,7 @@ from oncecall.agents.listener import Heard
 from oncecall.voice.listening import quick
 
 QUESTIONS = {r"\b(which|what) cards\b": "cards", r"what can you": "abilities", r"what (have|did) you": "done_so_far",
-             r"\b(person|human)\b": "person", r"^(how|when|why|what)\b": "other"}
+             r"\b(person|human)\b": "person", r"\bhow long\b": "delivery", r"^(how|when|why|what)\b": "other"}
 
 
 class ScriptedListener:

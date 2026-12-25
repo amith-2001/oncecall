@@ -91,6 +91,8 @@ def test_a_question_before_yes_gets_an_answer_and_the_question_again(bank):
         await p.says(BOTH)
         said = await p.says("which cards do I have?")
         assert "ending 1234" in said and "Is that right?" in said
+        said = await p.says("wait, how long will it take?")
+        assert "delivery date" in said and "Is that right?" in said
         await p.says("yes")
     asyncio.run(go())
     assert len(bank.did()) == 2
