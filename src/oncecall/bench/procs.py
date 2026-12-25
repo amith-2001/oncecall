@@ -38,10 +38,16 @@ class Proc:
         self.proc: subprocess.Popen | None = None
 
     def start(self, crash_at: str = "") -> "Proc":
+        return self.launch(crash_at).ready()
+
+    def launch(self, crash_at: str = "") -> "Proc":
         env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at}
         with self.log.open("ab") as out:
             self.proc = subprocess.Popen(self.cmd, env=env, stdout=out, stderr=out)
-        deadline = time.monotonic() + 20
+        return self
+
+    def ready(self) -> "Proc":
+        deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 raise RuntimeError(f"{self.cmd[2]} exited early:\n{self.log.read_text()[-2000:]}")
