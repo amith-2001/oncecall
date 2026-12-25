@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-_given: set[int] = set()
+_held: dict[int, socket.socket] = {}
 
 
 def answers(port: int) -> bool:
@@ -19,21 +19,24 @@ def answers(port: int) -> bool:
 
 
 def free_port() -> int:
-    """A port nobody uses, never given out twice by this process.
+    """A port nobody uses, kept for this process until it ends.
 
-    The range sits below the one the system hands out by itself, and is large enough that
-    test runs side by side won't meet. `launch` checks again in case they do.
+    The server only takes the port a moment later, and lets go of it when it is killed. So hold
+    the UDP port with the same number, which it doesn't need: other programs that ask here skip
+    a held number, and the system lets go of it even if this process crashes.
+    The range sits below the one the system hands out by itself.
     """
     while True:
         port = random.randint(20_000, 45_000)
-        if port in _given:
-            continue
-        with socket.socket() as s:
-            try:
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            held.bind(("127.0.0.1", port))
+            with socket.socket() as s:
                 s.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-        _given.add(port)
+        except OSError:
+            held.close()
+            continue
+        _held[port] = held
         return port
 
 
