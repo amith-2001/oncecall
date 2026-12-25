@@ -17,8 +17,8 @@ def free_port() -> int:
 def python_command() -> tuple[str, dict[str, str]]:
     """The interpreter to run, and the environment it needs.
 
-    On Windows a virtual environment's python.exe only launches the real one, so killing it
-    leaves the server alive. Start the real interpreter directly, as multiprocessing does.
+    On Windows a virtual environment's python.exe only launches the real one, which
+    outlives the kill for a moment. Start the real interpreter directly, as multiprocessing does.
     """
     base = getattr(sys, "_base_executable", sys.executable)
     if sys.platform == "win32" and base != sys.executable:
