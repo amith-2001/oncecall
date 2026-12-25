@@ -52,7 +52,7 @@ def _outcome(a) -> str:
     if a.state == "withdrawn":
         return f"I didn't {_will(a)}, as you asked."
     what = f"your card ending {a.last4} was cancelled" if cancel else "your new card was sent"
-    return f"I don't know yet whether {what}. I won't try it as a new request; I'll check first."
+    return f"I don't know yet whether {what}. I won't send it a second time while that's unclear."
 
 
 def afterwards(actions) -> str:

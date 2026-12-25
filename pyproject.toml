@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "oncecall"
 version = "0.1.0"
 description = "A voice agent whose actions happen once, even when the call is interrupted, dropped or crashes"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["mcp>=2.4.1,<3", "pydantic>=2.14"]
 
