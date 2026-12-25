@@ -11,6 +11,7 @@ from oncecall.gateway.core import Gateway, KeyRequired, Outcome
 from oncecall.gateway.http_bank import LOOKUP_TOOL, HttpBank
 from oncecall.gateway.log import ActionLog, KeyConflict
 
+GATEWAY_NAME = "oncecall-gateway"
 KEY = "oncecall/key"
 UNKNOWN = "Outcome unknown. The action may or may not have happened, so it was not repeated."
 
@@ -33,12 +34,12 @@ def build(gateway: Gateway, bank: HttpBank, read_only: set[str]) -> Server:
         except sqlite3.Error as e:
             return _error("unknown", f"The action log is unavailable: {e}")
 
-    return Server("oncecall-gateway", on_list_tools=list_tools, on_call_tool=call_tool)
+    return Server(GATEWAY_NAME, on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 def _reply(out: Outcome) -> CallToolResult:
     if out.status == "unknown":
-        return _error("unknown", UNKNOWN)
+        return _error("unknown", UNKNOWN, may_settle=out.may_settle)
     if out.status == "failed":
         return _error("failed", out.result["reason"], out.replayed)
     return CallToolResult(
@@ -46,8 +47,9 @@ def _reply(out: Outcome) -> CallToolResult:
     )
 
 
-def _error(status: str, text: str, replayed: bool = False) -> CallToolResult:
-    return CallToolResult(content=[TextContent(text=text)], is_error=True, _meta=_meta(status, replayed))
+def _error(status: str, text: str, replayed: bool = False, may_settle: bool = True) -> CallToolResult:
+    meta = {**_meta(status, replayed), "oncecall/may-settle": may_settle}
+    return CallToolResult(content=[TextContent(text=text)], is_error=True, _meta=meta)
 
 
 def _meta(status: str, replayed: bool) -> dict:

@@ -1,6 +1,7 @@
 """Start, kill and restart the real server processes."""
 
 import os
+import random
 import socket
 import subprocess
 import sys
@@ -8,10 +9,32 @@ import time
 from pathlib import Path
 
 
-def free_port() -> int:
+_given: set[int] = set()
+
+
+def answers(port: int) -> bool:
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        s.settimeout(0.1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def free_port() -> int:
+    """A port nobody uses, never given out twice by this process.
+
+    The range sits below the one the system hands out by itself, and is large enough that
+    test runs side by side won't meet. `launch` checks again in case they do.
+    """
+    while True:
+        port = random.randint(20_000, 45_000)
+        if port in _given:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        _given.add(port)
+        return port
 
 
 def python_command() -> tuple[str, dict[str, str]]:
@@ -41,6 +64,8 @@ class Proc:
         return self.launch(crash_at).ready()
 
     def launch(self, crash_at: str = "") -> "Proc":
+        if answers(self.port):
+            raise RuntimeError(f"port {self.port} is already in use")
         env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at}
         with self.log.open("ab") as out:
             self.proc = subprocess.Popen(self.cmd, env=env, stdout=out, stderr=out)
@@ -51,10 +76,8 @@ class Proc:
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 raise RuntimeError(f"{self.cmd[2]} exited early:\n{self.log.read_text()[-2000:]}")
-            with socket.socket() as s:
-                s.settimeout(0.1)
-                if s.connect_ex(("127.0.0.1", self.port)) == 0:
-                    return self
+            if answers(self.port):
+                return self
             time.sleep(0.05)
         raise TimeoutError(f"{self.cmd[2]} did not start")
 

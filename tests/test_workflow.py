@@ -245,3 +245,15 @@ def test_stops_waiting_when_the_answer_never_comes(call):
     call.orch.sleep = still_down
     assert call.confirm(asked).claims == {"issue_replacement": "unknown"}
     assert waits == list(call.orch.PATIENCE)
+
+
+def test_does_not_keep_the_caller_waiting_when_waiting_cannot_help(tmp_path):
+    with ActionLog(tmp_path / "log.db") as log:
+        call = Call(tmp_path, log, mode="none")
+        asked = call.ask("Send me a new card.")
+        call.bank.fault = "after"
+
+        async def must_not_wait(seconds):
+            raise AssertionError("waited for nothing")
+        call.orch.sleep = must_not_wait
+        assert call.confirm(asked).claims == {"issue_replacement": "unknown"}

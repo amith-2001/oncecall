@@ -120,7 +120,7 @@ class Orchestrator:
         try:
             out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
             for seconds in self.PATIENCE:
-                if out.status != "unknown":
+                if out.status != "unknown" or not out.may_settle:
                     break
                 await self.sleep(seconds)
                 out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
