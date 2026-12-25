@@ -1,8 +1,11 @@
 import asyncio
+import json
+import os
+import subprocess
 
 import pytest
 from mcp import Client
-from procs import Proc
+from procs import Proc, python_command
 
 from oncecall.bank.ledger import Ledger
 
@@ -39,6 +42,21 @@ class World:
                 meta = {"oncecall/key": key} if key else None
                 return await c.call_tool(tool, args, read_timeout_seconds=15, meta=meta)
         return asyncio.run(go())
+
+    def worker(self, *args, crash_at=""):
+        """Run one step of a call in its own process. Returns the reply, or None if it was killed."""
+        python, env = python_command()
+        out = subprocess.run(
+            [python, "-m", "oncecall.orchestrator.worker", "--store", str(self.tmp / "calls.db"),
+             "--gateway", self.gateway.url, *args],
+            env={**os.environ, **env, "ONCECALL_CRASH_AT": crash_at}, capture_output=True, text=True, timeout=60)
+        if crash_at and out.returncode != 0 and "Traceback" not in out.stderr:
+            return None
+        assert out.returncode == 0, out.stderr[-3000:]
+        return json.loads(out.stdout)
+
+    def ask(self, text, call_id="call-1", **kw):
+        return self.worker("ask", "--call", call_id, "--customer", "cust-ana", text, **kw)
 
     def tools(self):
         async def go():
