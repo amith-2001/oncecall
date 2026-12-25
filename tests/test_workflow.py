@@ -16,6 +16,10 @@ BOTH = "Cancel my card and send a new one."
 ANA = "cust-ana"
 
 
+async def no_wait(seconds):
+    pass
+
+
 class Call:
     def __init__(self, tmp, log, agent=None, mode="native_key"):
         self.clock = 1_000_000.0
@@ -28,7 +32,7 @@ class Call:
 
     def restart(self):
         """A fresh orchestrator over the same saved state, as after a crash."""
-        self.orch = Orchestrator(self.store, self.gateway, self.agent, now=lambda: self.clock)
+        self.orch = Orchestrator(self.store, self.gateway, self.agent, now=lambda: self.clock, sleep=no_wait)
 
     def ask(self, text, call_id="call-1"):
         return asyncio.run(self.orch.ask(call_id, ANA, text))
@@ -214,3 +218,30 @@ def test_an_unsettled_request_is_never_repeated_on_a_call_back(tmp_path):
         reply = call.ask("I need a replacement card.", call_id="call-2")
         assert (reply.kind, reply.claims) == ("outcome", {"issue_replacement": "unknown"})
         assert call.did() == ["issue_replacement"]
+
+
+def test_waits_for_a_bank_that_is_restarting_before_answering(call):
+    asked = call.ask("Send me a new card.")
+    call.gateway.gateway.log.start(f"{asked.request_id}:0", "issue_replacement", {"card_id": "card-1"})
+    call.bank.fault = "down"
+    waits = []
+
+    async def bank_comes_back(seconds):
+        waits.append(seconds)
+        call.bank.fault = None
+    call.orch.sleep = bank_comes_back
+    assert call.confirm(asked).claims == {"issue_replacement": "done"}
+    assert (len(waits), call.did()) == (1, ["issue_replacement"])
+
+
+def test_stops_waiting_when_the_answer_never_comes(call):
+    asked = call.ask("Send me a new card.")
+    call.gateway.gateway.log.start(f"{asked.request_id}:0", "issue_replacement", {"card_id": "card-1"})
+    call.bank.fault = "down"
+    waits = []
+
+    async def still_down(seconds):
+        waits.append(seconds)
+    call.orch.sleep = still_down
+    assert call.confirm(asked).claims == {"issue_replacement": "unknown"}
+    assert waits == list(call.orch.PATIENCE)

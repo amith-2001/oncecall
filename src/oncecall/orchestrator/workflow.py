@@ -1,7 +1,8 @@
 """Owns a call: plan, read back, act, and pick up again after a crash."""
 
+import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
@@ -34,12 +35,17 @@ class Reply:
 
 
 class Orchestrator:
+    PATIENCE = (0.5, 1, 2)
+    """Seconds between checks on an unclear action before telling the caller we don't know."""
+
     def __init__(self, store: Store, gateway: GatewayPort, agent: ActionAgent,
-                 now: Callable[[], float] = time.time) -> None:
+                 now: Callable[[], float] = time.time,
+                 sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
         self.store = store
         self.gateway = gateway
         self.agent = agent
         self.now = now
+        self.sleep = sleep
 
     async def ask(self, call_id: str, customer_id: str, text: str) -> Reply:
         """Work out what the caller wants and read it back. Nothing new is done yet."""
@@ -100,10 +106,7 @@ class Orchestrator:
             if not self.store.claim(action):
                 continue
             failpoints.hit(f"orch.before_action_{action.idx}")
-            try:
-                out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
-            except GatewayDown:
-                out = Outcome("unknown")
+            out = await self._act(action)
             failpoints.hit(f"orch.after_action_{action.idx}")
             self.store.finish(action, out.status, out.result)
         failpoints.hit("orch.before_reply")
@@ -111,6 +114,19 @@ class Orchestrator:
         if all(a.state == "withdrawn" for a in actions):
             return Reply("withdrawn", voice.NOTHING_DONE, request_id, _claims(actions))
         return Reply("outcome", voice.outcome(actions), request_id, _claims(actions))
+
+    async def _act(self, action: SavedAction) -> Outcome:
+        """Asking again is safe: the key is the same, so the gateway checks before it sends."""
+        try:
+            out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
+            for seconds in self.PATIENCE:
+                if out.status != "unknown":
+                    break
+                await self.sleep(seconds)
+                out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
+            return out
+        except GatewayDown:
+            return Outcome("unknown")
 
 
 def _claims(actions: list[SavedAction]) -> dict[str, str]:
