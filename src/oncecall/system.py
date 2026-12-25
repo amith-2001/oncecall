@@ -1,12 +1,12 @@
 """Runs the bank, the gateway and the phone line, and starts any of them again when it dies."""
 
-import json
 import os
 import shutil
 import time
 from datetime import datetime
 from pathlib import Path
 
+from oncecall import events
 from oncecall.procs import Proc
 
 
@@ -35,18 +35,14 @@ class System:
         """Restart whatever died, and say what that was."""
         dead = [name for name, part in self.parts.items() if part.proc.poll() is not None]
         for name in dead:
-            self._note(name, "died")
+            events.note(self.data, name, "died")
             self.parts[name].start()
-            self._note(name, "restarted")
+            events.note(self.data, name, "restarted")
         return dead
 
     def stop(self) -> None:
         for part in reversed(self.parts.values()):
             part.stop()
-
-    def _note(self, name: str, what: str) -> None:
-        with (self.data / "events.jsonl").open("a") as f:
-            f.write(json.dumps({"at": datetime.now().strftime("%H:%M:%S"), "part": name, "what": what}) + "\n")
 
 
 def set_aside(data: Path) -> Path | None:

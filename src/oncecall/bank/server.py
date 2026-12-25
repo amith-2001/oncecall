@@ -48,12 +48,13 @@ def build(ledger: Ledger) -> MCPServer:
 
 def main() -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("--host", default="127.0.0.1", help="where to listen (default: only this computer)")
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--db", required=True)
     p.add_argument("--mode", choices=["native_key", "lookup", "none"], default="native_key")
     a = p.parse_args()
     server = build(Ledger(a.db, a.mode))
-    asyncio.run(server.run_streamable_http_async(port=a.port, stateless_http=True, json_response=True))
+    asyncio.run(server.run_streamable_http_async(host=a.host, port=a.port, stateless_http=True, json_response=True))
 
 
 if __name__ == "__main__":

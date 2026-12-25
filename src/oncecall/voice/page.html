@@ -238,13 +238,14 @@ function list(id, rows, none) {
     return li;
   }));
 }
+const clock = at => at.includes('T') ? new Date(at).toLocaleTimeString('en-GB') : at;  // older records hold only a time
 function records(m) {
   const count = tool => m.effects.filter(e => e.tool === tool).length;
   $('issued').textContent = count('issue_replacement');
   $('cancelled').textContent = count('cancel_card');
   list('cards', m.cards.map(c => [`Ending ${c.last4}`, states[c.status], '']), 'None yet');
   list('log', m.log.slice(0, 6).map(a => [names[a.tool], states[a.state], a.state]), 'Nothing yet');
-  list('events', m.events.slice(0, 6).map(e => [`${parts[e.part]} ${e.what === 'died' ? 'was killed' : 'started again'}`, e.at, e.what]), 'Nothing has been killed yet');
+  list('events', m.events.slice(0, 6).map(e => [`${parts[e.part]} ${e.what === 'died' ? 'was killed' : 'started again'}`, clock(e.at), e.what]), 'Nothing has been killed yet');
   armed = m.armed;
   for (const b of document.querySelectorAll('[data-crash]')) b.setAttribute('aria-pressed', b.dataset.crash === armed);
 }
