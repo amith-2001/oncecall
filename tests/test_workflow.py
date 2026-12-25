@@ -257,3 +257,16 @@ def test_does_not_keep_the_caller_waiting_when_waiting_cannot_help(tmp_path):
             raise AssertionError("waited for nothing")
         call.orch.sleep = must_not_wait
         assert call.confirm(asked).claims == {"issue_replacement": "unknown"}
+
+
+def test_ringing_back_does_not_wait_on_an_old_unclear_request(tmp_path):
+    with ActionLog(tmp_path / "log.db") as log:
+        call = Call(tmp_path, log, mode="lookup")
+        asked = call.ask("Send me a new card.")
+        call.bank.fault = "before"
+        assert call.confirm(asked).claims == {"issue_replacement": "unknown"}
+
+        async def must_not_wait(seconds):
+            raise AssertionError("kept the caller waiting")
+        call.orch.sleep = must_not_wait
+        assert call.ask("I need a replacement card.", call_id="call-2").claims == {"issue_replacement": "unknown"}
