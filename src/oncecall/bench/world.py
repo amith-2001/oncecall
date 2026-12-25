@@ -53,11 +53,11 @@ class World:
                 return await c.call_tool(tool, args, read_timeout_seconds=15, meta=meta)
         return asyncio.run(go())
 
-    def spawn(self, *args, crash_at="", module="oncecall.orchestrator.worker"):
+    def spawn(self, *args, crash_at="", module="oncecall.orchestrator.worker", server=None):
         """Start one step of a call in its own process, without waiting for it."""
         python, env = python_command()
         return subprocess.Popen(
-            [python, "-m", module, "--store", str(self.tmp / "calls.db"), "--gateway", self.gateway.url, *args],
+            [python, "-m", module, "--store", str(self.tmp / "calls.db"), "--gateway", (server or self.gateway).url, *args],
             env={**os.environ, **env, "ONCECALL_CRASH_AT": crash_at},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
