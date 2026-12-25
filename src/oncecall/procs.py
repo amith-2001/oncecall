@@ -52,8 +52,8 @@ def python_command() -> tuple[str, dict[str, str]]:
 class Proc:
     """One server process on a fixed port, so a restart keeps its address."""
 
-    def __init__(self, module: str, *args: str, log: Path) -> None:
-        self.port = free_port()
+    def __init__(self, module: str, *args: str, log: Path, port: int | None = None) -> None:
+        self.port = port or free_port()
         self.url = f"http://127.0.0.1:{self.port}/mcp"
         python, self.env = python_command()
         self.cmd = [python, "-m", module, "--port", str(self.port), *args]
@@ -66,7 +66,7 @@ class Proc:
     def launch(self, crash_at: str = "") -> "Proc":
         if answers(self.port):
             raise RuntimeError(f"port {self.port} is already in use")
-        env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at}
+        env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at, "PYTHONUTF8": "1"}
         with self.log.open("ab") as out:
             self.proc = subprocess.Popen(self.cmd, env=env, stdout=out, stderr=out)
         return self

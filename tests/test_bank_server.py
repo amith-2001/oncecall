@@ -5,7 +5,7 @@ import pytest
 from mcp import Client
 
 from oncecall.bank.ledger import Ledger
-from oncecall.bench.procs import Proc
+from oncecall.procs import Proc
 
 
 @pytest.fixture
