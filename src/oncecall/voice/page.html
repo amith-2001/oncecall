@@ -132,11 +132,12 @@ function voice() {
 function speak(id, text) {
   // Chrome stops long sentences partway, so give it one at a time.
   const parts = text.match(/[^.?!]+[.?!]+|[^.?!]+$/g).map(s => s.trim()).filter(Boolean);
-  const m = {el: line(text, 'agent'), left: parts.length};
+  const m = {el: null, text, left: parts.length};
   mouth.set(id, m); show();
   for (const part of parts) {
     const u = new SpeechSynthesisUtterance(part.replace(/\d{4}/g, d => [...d].join(' ')));
     u.voice = voice(); u.lang = 'en-US'; u.rate = 1.05;
+    u.onstart = () => mouth.get(id) === m && caption(m);
     u.onend = () => { if (mouth.get(id) === m && !--m.left) finished(id); };
     u.onerror = e => { if (mouth.get(id) === m && !['interrupted', 'canceled'].includes(e.error)) silent(id, m, text); };
     m.last = u;            // Chrome forgets the events of a sentence nobody holds on to
@@ -144,13 +145,15 @@ function speak(id, text) {
   }
   setTimeout(() => { if (mouth.get(id) === m && !speechSynthesis.speaking) silent(id, m, text); }, 4000);
 }
+// The words appear as they are spoken, so the page never shows something the caller didn't hear.
+function caption(m) { m.el ??= line(m.text, 'agent'); }
 // No voice available: leave time to read it.
-function silent(id, m, text) { m.left = Infinity; setTimeout(() => mouth.get(id) === m && finished(id), text.length * 45); }
+function silent(id, m, text) { caption(m); m.left = Infinity; setTimeout(() => mouth.get(id) === m && finished(id), text.length * 45); }
 function finished(id) { mouth.delete(id); send({type: 'spoken', id, finished: true}); show(); }
 function hush(tell) {
   const cut = [...mouth]; mouth.clear();
   speechSynthesis.cancel();
-  for (const [id, m] of cut) { m.el.classList.add('cut'); if (tell) send({type: 'spoken', id, finished: false}); }
+  for (const [id, m] of cut) { m.el?.classList.add('cut'); if (tell) send({type: 'spoken', id, finished: false}); }
   show();
 }
 
