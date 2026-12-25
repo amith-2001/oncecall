@@ -94,3 +94,7 @@ not an exception.
 is a general gateway in Go with a durable log, published earlier. No code is shared. This project
 adds the parts specific to a phone call: call backs, rewording, changes of mind, and what the
 caller is told.
+
+## License
+
+[MIT](LICENSE)
