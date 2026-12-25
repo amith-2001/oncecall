@@ -26,6 +26,8 @@ class Outcome:
     status: Literal["done", "failed", "unknown"]
     result: dict | None = None
     replayed: bool = False
+    may_settle: bool = True
+    """For `unknown`: whether asking again later could give a clear answer."""
 
 
 class Bank(Protocol):
@@ -39,13 +41,13 @@ class Checker:
     def __init__(self, bank: Bank) -> None:
         self.bank = bank
 
-    async def look(self, key: str) -> tuple[Literal["landed", "absent", "cant_tell"], dict | None]:
+    async def look(self, key: str) -> tuple[Literal["landed", "absent", "no_answer", "unsupported"], dict | None]:
         try:
             answer = await self.bank.find(key)
         except NoAnswer:
-            return "cant_tell", None
+            return "no_answer", None
         if not answer["supported"]:
-            return "cant_tell", None
+            return "unsupported", None
         return ("landed", answer["result"]) if answer["found"] else ("absent", None)
 
 
@@ -111,7 +113,7 @@ class Gateway:
             return self._finish(key, "done", result)
         if found == "absent" and self.mode == "native_key":
             return None
-        return self._finish(key, "unknown", None)
+        return replace(self._finish(key, "unknown", None), may_settle=found != "unsupported")
 
     def _finish(self, key: str, status, result: dict | None) -> Outcome:
         self.log.finish(key, status, result)

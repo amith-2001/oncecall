@@ -1,7 +1,8 @@
 """Owns a call: plan, read back, act, and pick up again after a crash."""
 
+import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
@@ -34,12 +35,17 @@ class Reply:
 
 
 class Orchestrator:
+    PATIENCE = (0.5, 1, 2)
+    """Seconds between checks on an unclear action before telling the caller we don't know."""
+
     def __init__(self, store: Store, gateway: GatewayPort, agent: ActionAgent,
-                 now: Callable[[], float] = time.time) -> None:
+                 now: Callable[[], float] = time.time,
+                 sleep: Callable[[float], Awaitable[None]] = asyncio.sleep) -> None:
         self.store = store
         self.gateway = gateway
         self.agent = agent
         self.now = now
+        self.sleep = sleep
 
     async def ask(self, call_id: str, customer_id: str, text: str) -> Reply:
         """Work out what the caller wants and read it back. Nothing new is done yet."""
@@ -76,7 +82,7 @@ class Orchestrator:
         """The caller said yes."""
         self.store.confirm(request_id, self.now())
         failpoints.hit("orch.after_confirm")
-        return await self._run(request_id)
+        return await self._run(request_id, self.PATIENCE)
 
     async def withdraw(self, request_id: str) -> Reply:
         """The caller said "wait, no". Stop what hasn't been sent and be honest about the rest."""
@@ -87,23 +93,20 @@ class Orchestrator:
         return Reply("withdrawn", voice.afterwards(actions), request_id, _claims(actions))
 
     async def resume(self, customer_id: str | None = None) -> list[Reply]:
-        """Finish every confirmed request a crash or outage left open."""
-        return [await self._run(request_id) for request_id in self.store.unfinished(customer_id)]
+        """Finish every confirmed request a crash or outage left open. Checks each one once."""
+        return [await self._run(request_id, ()) for request_id in self.store.unfinished(customer_id)]
 
     def _save(self, call_id: str, customer_id: str, text: str, targets: list[tuple[str, dict]]) -> str:
         request_id = self.store.save_plan(call_id, customer_id, text, targets)
         failpoints.hit("orch.after_plan")
         return request_id
 
-    async def _run(self, request_id: str) -> Reply:
+    async def _run(self, request_id: str, patience: Sequence[float]) -> Reply:
         for action in self.store.actions(request_id):
             if not self.store.claim(action):
                 continue
             failpoints.hit(f"orch.before_action_{action.idx}")
-            try:
-                out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
-            except GatewayDown:
-                out = Outcome("unknown")
+            out = await self._act(action, patience)
             failpoints.hit(f"orch.after_action_{action.idx}")
             self.store.finish(action, out.status, out.result)
         failpoints.hit("orch.before_reply")
@@ -111,6 +114,19 @@ class Orchestrator:
         if all(a.state == "withdrawn" for a in actions):
             return Reply("withdrawn", voice.NOTHING_DONE, request_id, _claims(actions))
         return Reply("outcome", voice.outcome(actions), request_id, _claims(actions))
+
+    async def _act(self, action: SavedAction, patience: Sequence[float]) -> Outcome:
+        """Asking again is safe: the key is the same, so the gateway checks before it sends."""
+        try:
+            out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
+            for seconds in patience:
+                if out.status != "unknown" or not out.may_settle:
+                    break
+                await self.sleep(seconds)
+                out = await self.gateway.act(action.tool, {"card_id": action.card_id}, action.key)
+            return out
+        except GatewayDown:
+            return Outcome("unknown")
 
 
 def _claims(actions: list[SavedAction]) -> dict[str, str]:

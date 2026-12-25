@@ -138,3 +138,16 @@ def test_ten_retries_at_once_send_one_action(world, mode):
     outcomes = asyncio.run(together())
     assert {o.status for o in outcomes} == {"done"}
     assert (bank.sent, len(bank.ledger.effects())) == (1, 1)
+
+
+def test_unknown_says_whether_asking_again_could_help(world):
+    gateway, bank, log = world("native_key")
+    log.start("k1", "issue_replacement", ARGS)
+    bank.fault = "down"
+    assert issue(gateway).may_settle is True
+
+
+def test_unknown_is_final_when_the_bank_cannot_be_asked(world):
+    gateway, _, log = world("none")
+    log.start("k1", "issue_replacement", ARGS)
+    assert issue(gateway).may_settle is False
