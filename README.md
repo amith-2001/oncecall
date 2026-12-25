@@ -3,15 +3,32 @@
 A phone agent for a (made-up) bank whose actions happen once, even when the bank, the gateway or
 the agent itself is killed halfway, or the caller hangs up and rings back.
 
+## Talk to it
+
+You need Python 3.12, Chrome, a microphone, and [Claude Code](https://code.claude.com) signed in.
+
 ```bash
 python -m venv .venv
 .venv/Scripts/activate        # macOS and Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-oncecall demo
+oncecall start
 ```
 
-The demo takes a typed call, kills the gateway straight after the bank issues a card, restarts it,
-finishes the call, and then has the caller ring back. It ends with what the bank's ledger says.
+A page opens in Chrome. Press **Call** and say "I lost my card, cancel it and send me a new one."
+Then press one of the "Break something" buttons and try again, or hang up halfway and ring back.
+Headphones work best. `oncecall start --fresh` starts with an empty bank and keeps the old records.
+
+| Part | What does it |
+|---|---|
+| Hearing and speaking | Chrome. It sends your voice to Google to turn it into text |
+| Understanding | Claude Sonnet, through your own Claude Code sign-in |
+| Deciding whether to act or retry | Plain code. No model |
+| What it says about your cards | Fixed sentences filled in from saved records |
+
+Your Claude sign-in is for your own use on your own computer. To let other people call, use an API key.
+No microphone? Type in the box on the page. No Claude? `oncecall start --model keywords`.
+
+`oncecall demo` plays one typed call with a crash in it, with no browser or model.
 
 ## Results
 
@@ -40,8 +57,8 @@ Reproduce it with `python -m oncecall.bench.compare`.
 ## How it works
 
 ```
-caller -> call worker -> gateway (MCP proxy) -> bank (MCP server)
-          saved steps    action log              ledger
+caller -> phone agent -> gateway (MCP proxy) -> bank (MCP server)
+          calls.db       log.db                  bank.db
 ```
 
 The gateway writes "started" to its log before it sends anything. On a retry:
@@ -54,12 +71,16 @@ The gateway writes "started" to its log before it sends anything. On a retry:
 | started, the bank doesn't have it, and the bank honours keys | sends again with the same key |
 | started, and it can't be sure | says "unknown" and doesn't send again |
 
-Three other rules matter as much:
+Each part is its own process, and `oncecall start` restarts any that dies.
+
+Four other rules matter as much:
 
 - **The key belongs to the request, not the call.** A call back is matched on customer, action and
   account. It can't use the card number, because a replacement changes it.
 - **The plan is saved before anything is sent**, so a restart never asks the model again.
 - **What the agent says is filled in from saved state**, never written freely by a model.
+- **A "yes" only counts once the question has been read out in full**, so the agent can't hear its
+  own voice and agree with itself.
 
 ## What it can't promise
 
@@ -71,9 +92,11 @@ Three other rules matter as much:
 
 Also not done yet:
 
-- Typed calls only. No audio, so no real interruptions.
-- No identity check on the caller.
-- The OpenAI action agent has only been tested offline. The tests, demo and results use keyword rules.
+- No phone number. You call from a page on the same computer.
+- No identity check: every caller is the same made-up customer.
+- The spoken calls were tested with a computer voice, not with many people, accents or noisy rooms.
+- The tests and the results table use keyword rules, so they are free and repeatable. The OpenAI
+  action agent has only been tested offline.
 - One gateway process per log.
 - Nobody is alerted when an action stays unknown.
 
@@ -82,10 +105,11 @@ Also not done yet:
 ```bash
 pytest                                  # includes killing real processes at every crash point
 python -m oncecall.bench.planted_bugs   # breaks the code five ways; the crash tests must notice
+python -m oncecall.bench.understanding  # asks the real Claude what 20 made-up callers meant
 ```
 
 `tests/test_crash_matrix.py` kills the gateway or bank at 6 points, on either action, in all three
-bank modes, and the call worker at 7 points. A crash is the operating system ending the process,
+bank modes, and the call worker at 7 points. `tests/test_phone_line.py` does the same to a live call. A crash is the operating system ending the process,
 not an exception.
 
 ## Related work

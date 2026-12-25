@@ -10,7 +10,7 @@ from mcp import Client
 
 from oncecall.agents.action import ScriptedActionAgent
 from oncecall.bank.ledger import Ledger
-from oncecall.bench.procs import Proc, python_command
+from oncecall.procs import Proc, python_command
 from oncecall.orchestrator.http_gateway import HttpGateway
 from oncecall.orchestrator.store import Store
 from oncecall.orchestrator.workflow import Orchestrator

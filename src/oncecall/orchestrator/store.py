@@ -11,7 +11,8 @@ from oncecall.db import transaction
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS requests (
     id TEXT PRIMARY KEY, call_id TEXT NOT NULL, customer_id TEXT NOT NULL,
-    text TEXT NOT NULL, state TEXT NOT NULL, confirmed_at REAL);
+    text TEXT NOT NULL, state TEXT NOT NULL, confirmed_at REAL,
+    told INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS actions (
     request_id TEXT NOT NULL, idx INTEGER NOT NULL, tool TEXT NOT NULL, card_id TEXT NOT NULL,
     account_id TEXT NOT NULL, last4 TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'todo', result TEXT,
@@ -48,7 +49,7 @@ class Store:
         """`targets` pairs each tool with the card it applies to."""
         request_id = uuid.uuid4().hex[:12]
         with transaction(self.path) as db:
-            db.execute("INSERT INTO requests VALUES (?, ?, ?, ?, 'planned', NULL)",
+            db.execute("INSERT INTO requests (id, call_id, customer_id, text, state) VALUES (?, ?, ?, ?, 'planned')",
                        (request_id, call_id, customer_id, text))
             for i, (tool, card) in enumerate(targets):
                 db.execute(
@@ -99,6 +100,26 @@ class Store:
                 " WHERE r.state = 'confirmed' AND a.state IN ('todo', 'sending', 'unknown')"
                 " AND (? IS NULL OR r.customer_id = ?) ORDER BY r.rowid", (customer_id, customer_id))
             return [r["id"] for r in rows]
+
+    def pending(self, call_id: str) -> str | None:
+        """The request this call read back last, if the caller hasn't answered yet."""
+        with transaction(self.path) as db:
+            row = db.execute("SELECT id, state FROM requests WHERE call_id = ? ORDER BY rowid DESC LIMIT 1",
+                             (call_id,)).fetchone()
+        return row["id"] if row and row["state"] == "planned" and self.actions(row["id"]) else None
+
+    def untold(self, customer_id: str) -> list[str]:
+        """Confirmed requests whose outcome the caller never heard."""
+        with transaction(self.path) as db:
+            rows = db.execute("SELECT id FROM requests WHERE customer_id = ? AND state = 'confirmed' AND told = 0"
+                              " ORDER BY rowid", (customer_id,))
+            return [r["id"] for r in rows]
+
+    def mark_told(self, request_id: str) -> None:
+        """The caller heard the outcome. "I don't know yet" isn't one, so it stays untold."""
+        with transaction(self.path) as db:
+            db.execute("UPDATE requests SET told = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM actions"
+                       " WHERE request_id = requests.id AND state IN ('todo', 'sending', 'unknown'))", (request_id,))
 
     def _actions(self, where: str, values: tuple) -> list[SavedAction]:
         with transaction(self.path) as db:

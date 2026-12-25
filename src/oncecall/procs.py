@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-_given: set[int] = set()
+_held: dict[int, socket.socket] = {}
 
 
 def answers(port: int) -> bool:
@@ -19,21 +19,24 @@ def answers(port: int) -> bool:
 
 
 def free_port() -> int:
-    """A port nobody uses, never given out twice by this process.
+    """A port nobody uses, kept for this process until it ends.
 
-    The range sits below the one the system hands out by itself, and is large enough that
-    test runs side by side won't meet. `launch` checks again in case they do.
+    The server only takes the port a moment later, and lets go of it when it is killed. So hold
+    the UDP port with the same number, which it doesn't need: other programs that ask here skip
+    a held number, and the system lets go of it even if this process crashes.
+    The range sits below the one the system hands out by itself.
     """
     while True:
         port = random.randint(20_000, 45_000)
-        if port in _given:
-            continue
-        with socket.socket() as s:
-            try:
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            held.bind(("127.0.0.1", port))
+            with socket.socket() as s:
                 s.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-        _given.add(port)
+        except OSError:
+            held.close()
+            continue
+        _held[port] = held
         return port
 
 
@@ -52,8 +55,8 @@ def python_command() -> tuple[str, dict[str, str]]:
 class Proc:
     """One server process on a fixed port, so a restart keeps its address."""
 
-    def __init__(self, module: str, *args: str, log: Path) -> None:
-        self.port = free_port()
+    def __init__(self, module: str, *args: str, log: Path, port: int | None = None) -> None:
+        self.port = port or free_port()
         self.url = f"http://127.0.0.1:{self.port}/mcp"
         python, self.env = python_command()
         self.cmd = [python, "-m", module, "--port", str(self.port), *args]
@@ -66,7 +69,7 @@ class Proc:
     def launch(self, crash_at: str = "") -> "Proc":
         if answers(self.port):
             raise RuntimeError(f"port {self.port} is already in use")
-        env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at}
+        env = {**os.environ, **self.env, "ONCECALL_CRASH_AT": crash_at, "PYTHONUTF8": "1"}
         with self.log.open("ab") as out:
             self.proc = subprocess.Popen(self.cmd, env=env, stdout=out, stderr=out)
         return self

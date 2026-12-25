@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from oncecall.bench.procs import Proc
+from oncecall.procs import Proc
 from oncecall.orchestrator.http_gateway import HttpGateway, WrongServer
 
 
