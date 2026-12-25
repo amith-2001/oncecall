@@ -19,7 +19,7 @@ def build(ledger: Ledger) -> MCPServer:
         try:
             result = method(card_id, key)
         except BankRefusal as e:
-            raise ToolError(str(e)) from e
+            raise ToolError(f"REFUSED: {e}") from e
         failpoints.hit("bank.after_commit")
         return result
 
