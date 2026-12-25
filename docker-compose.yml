@@ -1,0 +1,75 @@
+# docker compose up --build        then open http://localhost:8790 in Chrome
+#
+# One container per part. Docker starts a part again when it is killed, so the "Break something"
+# buttons on the page work here too. Needs Docker 25 or newer.
+
+name: oncecall
+
+x-part: &part
+  init: true            # without it a part would be process 1, which ignores being killed from inside
+  restart: on-failure
+  environment:
+    ONCECALL_CRASH_FILE: /data/crash
+  volumes:
+    - records:/data
+
+x-ready: &ready
+  interval: 30s
+  timeout: 5s
+  start_period: 60s
+  start_interval: 500ms
+
+services:
+  bank:
+    <<: *part
+    build: {context: ., target: part}
+    command: [bank, --host, 0.0.0.0, --port, "8000", --db, /data/bank.db, --mode, "${ONCECALL_BANK:-native_key}"]
+    networks: [behind-gateway]
+    healthcheck:
+      <<: *ready
+      test: [CMD, python, -c, "from oncecall.procs import answers; raise SystemExit(not answers(8000))"]
+
+  gateway:
+    <<: *part
+    build: {context: ., target: part}
+    command: [gateway, --host, 0.0.0.0, --port, "8000", --log, /data/log.db, --bank, "http://bank:8000/mcp",
+              --mode, "${ONCECALL_BANK:-native_key}", --read-only, get_cards]
+    networks: [behind-gateway, front]
+    depends_on:
+      bank: {condition: service_healthy}
+    healthcheck:
+      <<: *ready
+      test: [CMD, python, -c, "from oncecall.procs import answers; raise SystemExit(not answers(8000))"]
+
+  # The phone agent and its page. It isn't on the bank's network, so it can't go around the gateway.
+  agent:
+    <<: *part
+    build: {context: ., target: agent}
+    command: [agent, --host, 0.0.0.0, --port, "${ONCECALL_PORT:-8790}", --data, /data,
+              --gateway, "http://gateway:8000/mcp", --model, "${ONCECALL_MODEL:-keywords}"]
+    volumes:
+      - records:/data       # the page also shows what the bank and the gateway wrote down
+      - claude-signin:/claude
+    ports:
+      - "127.0.0.1:${ONCECALL_PORT:-8790}:${ONCECALL_PORT:-8790}"     # this computer only
+    networks: [front, default]
+    depends_on:
+      gateway: {condition: service_healthy}
+    healthcheck:
+      <<: *ready
+      test: [CMD, python, -c, "from oncecall.procs import answers; raise SystemExit(not answers(${ONCECALL_PORT:-8790}))"]
+
+  # docker compose run --rm tests
+  tests:
+    build: {context: ., target: tests}
+    init: true
+    profiles: [tests]
+    network_mode: none
+
+networks:
+  front: {internal: true}
+  behind-gateway: {internal: true}
+
+volumes:
+  records:
+  claude-signin:

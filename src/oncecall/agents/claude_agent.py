@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -55,6 +56,20 @@ def find_claude() -> str | None:
     return found
 
 
+def _env() -> dict[str, str]:
+    """Sign in as the person at this computer: not with an API key, or as a session that started us."""
+    return {k: v for k, v in os.environ.items()
+            if k == "CLAUDE_CONFIG_DIR" or not re.match(r"CLAUDE|ANTHROPIC", k)}
+
+
+def signed_in(command: list[str] | None = None) -> bool:
+    try:
+        return subprocess.run([*(command or [find_claude() or "claude"]), "auth", "status"], env=_env(),
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 class ClaudeListener:
     """One process per call. It stays open, because starting it takes seconds."""
 
@@ -63,9 +78,7 @@ class ClaudeListener:
                      "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                      "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
                      "--system-prompt", INSTRUCTIONS, "--json-schema", json.dumps(Heard.model_json_schema())]
-        # Sign in as the person at this computer: not with an API key, or as a session that started us.
-        self.env = {k: v for k, v in os.environ.items()
-                    if k == "CLAUDE_CONFIG_DIR" or not re.match(r"CLAUDE|ANTHROPIC", k)}
+        self.env = _env()
         self.timeout = timeout
         self.proc: asyncio.subprocess.Process | None = None
         self._one_at_a_time = asyncio.Lock()

@@ -63,6 +63,7 @@ def _without_key(tool):
 
 def main() -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("--host", default="127.0.0.1", help="where to listen (default: only this computer)")
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--log", required=True)
     p.add_argument("--bank", required=True, help="URL of the bank's MCP server")
@@ -73,9 +74,9 @@ def main() -> None:
     bank = HttpBank(a.bank)
     with ActionLog(a.log) as log:
         app = build(Gateway(log, bank, a.mode), bank, set(a.read_only)).streamable_http_app(
-            stateless_http=True, json_response=True
+            stateless_http=True, json_response=True, host=a.host
         )
-        uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
+        uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":

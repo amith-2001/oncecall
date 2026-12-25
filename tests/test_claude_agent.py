@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from oncecall.agents.claude_agent import ClaudeListener, ModelDown
+from oncecall.agents.claude_agent import ClaudeListener, ModelDown, signed_in
 
 FAKE = '''
 import json, sys
@@ -68,3 +68,13 @@ def test_the_command_can_use_no_tools_and_no_api_key(monkeypatch):
     assert agent.args[agent.args.index("--tools") + 1] == ""
     assert "--strict-mcp-config" in agent.args
     assert not {"ANTHROPIC_API_KEY", "CLAUDECODE"} & set(agent.env)
+
+
+@pytest.mark.parametrize("code, expected", [(0, True), (1, False)])
+def test_knows_whether_claude_is_signed_in(code, expected):
+    asks = f"import sys; sys.exit({code} if sys.argv[1:] == ['auth', 'status'] else 9)"
+    assert signed_in([sys.executable, "-c", asks]) is expected
+
+
+def test_a_missing_claude_is_not_signed_in():
+    assert signed_in(["no-such-program-here"]) is False

@@ -18,6 +18,36 @@ A page opens in Chrome. Press **Call** and say "I lost my card, cancel it and se
 Then press one of the "Break something" buttons and try again, or hang up halfway and ring back.
 Headphones work best. `oncecall start --fresh` starts with an empty bank and keeps the old records.
 
+### With Docker
+
+You need only Docker 25 or newer, and Chrome.
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8790> in Chrome and press **Call**. The bank, the gateway and the phone agent
+each run in their own container. Docker starts them again when they die, so the "Break something"
+buttons work here too. The agent has no network route to the bank except through the gateway.
+
+It starts with simple keyword rules, so it works without an account. To use Claude, sign in once and
+follow the link it prints:
+
+```bash
+docker compose run --rm --no-deps --entrypoint claude agent auth login
+```
+
+Then copy `.env.example` to `.env`, set `ONCECALL_MODEL=sonnet`, and run `docker compose up` again.
+
+| To | Run |
+|---|---|
+| Stop, and keep the records | `docker compose down` |
+| Start again with an empty bank (deletes the records) | `docker compose down`, then `docker volume rm oncecall_records` |
+| Run every test | `docker compose run --rm --build tests` |
+| Reproduce the results table | `docker compose run --rm --build tests python -m oncecall.bench.compare` |
+
+### What does what
+
 | Part | What does it |
 |---|---|
 | Hearing and speaking | Chrome. It sends your voice to Google to turn it into text |
@@ -71,7 +101,7 @@ The gateway writes "started" to its log before it sends anything. On a retry:
 | started, the bank doesn't have it, and the bank honours keys | sends again with the same key |
 | started, and it can't be sure | says "unknown" and doesn't send again |
 
-Each part is its own process, and `oncecall start` restarts any that dies.
+Each part is its own process. `oncecall start`, or Docker, restarts any that dies.
 
 Four other rules matter as much:
 

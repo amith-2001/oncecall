@@ -6,9 +6,9 @@ The browser turns speech into text and text into speech. Everything else happens
 import argparse
 import asyncio
 import contextlib
-import json
 import logging
 import sqlite3
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,8 +20,9 @@ from starlette.responses import FileResponse
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from oncecall import events
 from oncecall.agents.action import ScriptedActionAgent
-from oncecall.agents.claude_agent import ClaudeListener
+from oncecall.agents.claude_agent import ClaudeListener, signed_in
 from oncecall.agents.listener import Listener
 from oncecall.agents.scripted import ScriptedListener
 from oncecall.orchestrator.http_gateway import HttpGateway
@@ -145,7 +146,7 @@ def snapshot(data: Path) -> dict:
                                       " ORDER BY rowid DESC LIMIT 20"),
         "effects": _rows(data / "bank.db", "SELECT id, tool, result, at FROM effects ORDER BY id DESC LIMIT 20"),
         "cards": _rows(data / "bank.db", "SELECT last4, status FROM cards ORDER BY rowid"),
-        "events": _events(data / "events.jsonl"),
+        "events": events.latest(data, 8),
         "armed": waiting,
     }
 
@@ -163,14 +164,14 @@ def _rows(path: Path, query: str) -> list[dict]:
         db.close()
 
 
-def _events(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text().splitlines()[-8:]][::-1]
+def _check_sign_in() -> None:
+    if not signed_in():
+        log.warning("Claude isn't signed in, so the agent can't understand callers. The README says how to sign in.")
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("--host", default="127.0.0.1", help="where to listen (default: only this computer)")
     p.add_argument("--port", type=int, required=True)
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--gateway", required=True)
@@ -179,7 +180,10 @@ def main() -> None:
 
     def make_listener() -> Listener:
         return ScriptedListener() if a.model == "keywords" else ClaudeListener(a.model)
-    uvicorn.run(build(a.data, a.gateway, make_listener, a.port), host="127.0.0.1", port=a.port, log_level="warning")
+    if a.model != "keywords":  # on the side, so a restart in the middle of a call isn't held up
+        threading.Thread(target=_check_sign_in, daemon=True).start()
+    uvicorn.run(build(a.data, a.gateway, make_listener, a.port), host=a.host, port=a.port, log_level="warning",
+                timeout_graceful_shutdown=3)
 
 
 if __name__ == "__main__":
