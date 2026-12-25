@@ -48,3 +48,11 @@ def test_stopping_the_process_really_stops_the_server(bank):
     with socket.socket() as s:
         s.settimeout(0.3)
         assert s.connect_ex(("127.0.0.1", bank.port)) != 0
+
+
+def test_only_a_refusal_carries_the_refused_marker(bank):
+    bank.start()
+    refused = asyncio.run(call(bank.url, "cancel_card", card_id="card-99", key="k1"))
+    malformed = asyncio.run(call(bank.url, "cancel_card", wrong="x"))
+    assert "REFUSED: " in refused.content[0].text
+    assert malformed.is_error and "REFUSED: " not in malformed.content[0].text
