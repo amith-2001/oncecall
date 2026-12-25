@@ -8,7 +8,7 @@ from typing import Literal, Protocol
 
 from oncecall import failpoints
 from oncecall.agents import voice
-from oncecall.agents.action import ActionAgent
+from oncecall.agents.action import ActionAgent, Plan
 from oncecall.gateway.core import Outcome
 from oncecall.orchestrator.store import SavedAction, Store
 
@@ -47,14 +47,14 @@ class Orchestrator:
         self.now = now
         self.sleep = sleep
 
-    async def ask(self, call_id: str, customer_id: str, text: str) -> Reply:
-        """Work out what the caller wants and read it back. Nothing new is done yet."""
+    async def ask(self, call_id: str, customer_id: str, text: str, plan: Plan | None = None) -> Reply:
+        """Work out what the caller wants, unless `plan` says, and read it back. Nothing new is done yet."""
         await self.resume(customer_id)
         try:
             cards = await self.gateway.cards(customer_id)
         except GatewayDown:
             return Reply("unavailable", voice.UNAVAILABLE)
-        plan = await self.agent.plan(text, cards)
+        plan = plan or await self.agent.plan(text, cards)
         owned = {c["card_id"]: c for c in cards}
         if not plan.actions or any(a.card_id not in owned for a in plan.actions):
             return Reply("clarify", voice.CLARIFY)

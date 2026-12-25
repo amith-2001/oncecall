@@ -29,7 +29,9 @@ def _did(action) -> str:
 
 def read_back(actions, already_done=()) -> str:
     before = f"I've already {join([_did(a) for a in already_done])}. " if already_done else ""
-    return f"{before}I'll {join([_will(a) for a in actions])}. Is that right?"
+    going = {a.last4 for a in actions if a.tool == "cancel_card"}
+    will = ["send you a new one" if a.tool == "issue_replacement" and a.last4 in going else _will(a) for a in actions]
+    return f"{before}I'll {join(will)}. Is that right?"
 
 
 def already(done, when: str, again) -> str:
@@ -62,3 +64,30 @@ def afterwards(actions) -> str:
 NOTHING_DONE = "OK, I haven't done anything."
 CLARIFY = "I can cancel a card or send a new one. Which would you like?"
 UNAVAILABLE = "I can't reach the bank right now. Nothing has been done. Please try again shortly."
+
+GREETING = "Hi, Practice Bank card line, I'm an automated assistant. How can I help?"
+WELCOME_BACK = "Welcome back. In case we got cut off earlier:"
+LOST_YOU = "Sorry, I lost you for a moment."
+SAY_AGAIN = "Could you say that again?"
+MISSED = "And in case you missed it:"
+ANYTHING_ELSE = "Is there anything else?"
+ONE_MOMENT = "One moment."
+ON_IT = "OK, one moment."
+STILL_HERE = "This is taking longer than usual. I'm still here."
+STOPPING = "OK, stopping."
+LEFT_ALONE = "OK, I'll leave it as it is. Is there anything else?"
+DIDNT_CATCH = "Sorry, I didn't catch that."
+GOODBYE = "Thanks for calling. Goodbye."
+TROUBLE = ("Sorry, I'm having trouble on my side. Nothing has been done about what you just said."
+           " Could you say it again?")
+ABILITIES = "I can cancel a card, send a new one, or tell you which cards you have."
+NO_PERSON = "I can't put you through to a person."
+CANT_HELP = "I don't have an answer for that."
+NOTHING_YET = "I haven't done anything for you in the last day."
+
+
+def cards(known) -> str:
+    states = {"issued": "is on its way", "active": "is active", "cancelled": "is cancelled"}
+    if not known:
+        return "I can't see any cards for you."
+    return f"You have {join([f'a card ending {c['last4']}, which {states[c['status']]}' for c in known])}."
