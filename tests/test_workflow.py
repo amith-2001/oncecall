@@ -270,3 +270,11 @@ def test_ringing_back_does_not_wait_on_an_old_unclear_request(tmp_path):
             raise AssertionError("kept the caller waiting")
         call.orch.sleep = must_not_wait
         assert call.ask("I need a replacement card.", call_id="call-2").claims == {"issue_replacement": "unknown"}
+
+
+def test_never_promises_a_check_it_may_not_be_able_to_make(tmp_path):
+    with ActionLog(tmp_path / "log.db") as log:
+        call = Call(tmp_path, log, mode="none")
+        asked = call.ask("Send me a new card.")
+        call.bank.fault = "after"
+        assert "check" not in call.confirm(asked).text
