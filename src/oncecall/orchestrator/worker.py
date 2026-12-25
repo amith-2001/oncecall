@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+from collections.abc import Callable
 from dataclasses import asdict
 
 from oncecall.agents.action import ScriptedActionAgent
@@ -11,7 +12,7 @@ from oncecall.orchestrator.store import Store
 from oncecall.orchestrator.workflow import Orchestrator
 
 
-def main() -> None:
+def main(make_store: Callable[[str], Store] = Store) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--store", required=True)
     p.add_argument("--gateway", required=True)
@@ -32,7 +33,7 @@ def main() -> None:
         agent = OpenAIActionAgent(a.model)
     else:
         agent = ScriptedActionAgent()
-    calls = Orchestrator(Store(a.store), HttpGateway(a.gateway), agent)
+    calls = Orchestrator(make_store(a.store), HttpGateway(a.gateway), agent)
 
     async def run():
         if a.step == "ask":

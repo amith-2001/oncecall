@@ -3,9 +3,9 @@ import socket
 
 import pytest
 from mcp import Client
-from procs import Proc
 
 from oncecall.bank.ledger import Ledger
+from oncecall.bench.procs import Proc
 
 
 @pytest.fixture
